@@ -1,0 +1,1636 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVDA 价格情绪看板</title>
+<style>
+:root{
+  color-scheme: light;
+  --plane:#f9f9f7; --surface:#fcfcfb;
+  --ink:#0b0b0b; --ink2:#52514e; --muted:#898781;
+  --grid:#e1e0d9; --axis:#c3c2b7; --border:rgba(11,11,11,0.10);
+  --t0:#1c5cab; --t1:#86b6ef; --t2:#c3c2b7; --t3:#e5807f; --t4:#c22e2d;
+  --t0w:rgba(28,92,171,.13); --t1w:rgba(134,182,239,.20); --t2w:rgba(195,194,183,.16);
+  --t3w:rgba(229,128,127,.18); --t4w:rgba(194,46,45,.14);
+  --good:#006300; --bad:#c22e2d;
+  --shadow:0 1px 2px rgba(11,11,11,.05), 0 4px 14px rgba(11,11,11,.04);
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --plane:#0d0d0d; --surface:#1a1a19;
+  --ink:#ffffff; --ink2:#c3c2b7; --muted:#898781;
+  --grid:#2c2c2a; --axis:#383835; --border:rgba(255,255,255,0.10);
+  --t0:#256abf; --t1:#9ec5f4; --t2:#898781; --t3:#f2b0af; --t4:#cf3c3b;
+  --t0w:rgba(37,106,191,.22); --t1w:rgba(158,197,244,.16); --t2w:rgba(137,135,129,.16);
+  --t3w:rgba(242,176,175,.14); --t4w:rgba(207,60,59,.22);
+  --good:#0ca30c; --bad:#e66767;
+  --shadow:none;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--plane); color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 18px 64px}
+h1{font-size:19px;font-weight:650;margin:0;letter-spacing:.01em}
+h2{font-size:14px;font-weight:650;margin:0 0 2px}
+.sub{color:var(--muted);font-size:12.5px;margin:2px 0 0}
+header.top{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+header.top .grow{flex:1 1 260px;min-width:220px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow)}
+.card + .card{margin-top:14px}
+.row{display:flex;gap:14px;flex-wrap:wrap}
+button,select,input[type=text],input[type=number]{
+  font:inherit;color:var(--ink);background:var(--surface);
+  border:1px solid var(--border);border-radius:8px;padding:6px 11px;
+}
+button{cursor:pointer;transition:background .12s}
+button:hover{background:var(--plane)}
+button.primary{background:var(--ink);color:var(--surface);border-color:var(--ink);font-weight:600}
+button.primary:hover{opacity:.88}
+button.chip{padding:4px 10px;font-size:12.5px;border-radius:999px}
+button.chip[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+a{color:inherit}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:var(--plane);padding:1px 5px;border-radius:4px;border:1px solid var(--border)}
+
+/* ---------- hero ---------- */
+.hero{display:grid;grid-template-columns:minmax(280px,1fr) minmax(300px,340px);gap:22px;align-items:center}
+@media(max-width:820px){.hero{grid-template-columns:1fr}}
+.tierbadge{display:inline-flex;align-items:center;gap:9px;padding:5px 14px 5px 10px;border-radius:999px;
+  border:1px solid var(--border);font-weight:650;font-size:15px;background:var(--plane)}
+.tierdot{width:13px;height:13px;border-radius:50%;flex:none}
+.heroNum{font-size:62px;font-weight:650;line-height:1;letter-spacing:-.02em;margin:12px 0 2px}
+.heroNum span{font-size:20px;font-weight:500;color:var(--muted);letter-spacing:0}
+.heroMeta{color:var(--ink2);font-size:13px;margin-top:8px}
+.heroMeta b{font-weight:620;color:var(--ink)}
+.hint{margin-top:10px;padding:9px 12px;border-radius:8px;background:var(--plane);
+  border:1px solid var(--border);color:var(--ink2);font-size:12.5px}
+
+/* ---------- stat tiles ---------- */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:16px}
+.tile{background:var(--plane);border:1px solid var(--border);border-radius:10px;padding:12px 13px}
+.tile .lab{color:var(--muted);font-size:12px}
+.tile .val{font-size:25px;font-weight:650;margin:3px 0 1px;letter-spacing:-.01em}
+.tile .pct{color:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}
+.meter{height:6px;border-radius:3px;background:var(--grid);margin-top:9px;position:relative;overflow:hidden}
+.meter i{position:absolute;inset:0 auto 0 0;border-radius:3px;display:block}
+.meter u{position:absolute;top:-3px;width:2px;height:12px;background:var(--ink);opacity:.35;text-decoration:none}
+
+/* ---------- charts ---------- */
+.chartbox{position:relative}
+svg{display:block;width:100%;overflow:visible}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin:2px 0 10px;font-size:12.5px;color:var(--ink2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:11px;height:11px;border-radius:3px;display:inline-block}
+/* display:none 而不是 opacity:0 —— 绝对定位元素即使透明也会撑出横向滚动条 */
+.tip{position:absolute;pointer-events:none;z-index:9;background:var(--surface);border:1px solid var(--border);
+  border-radius:9px;padding:9px 11px;font-size:12px;box-shadow:0 6px 22px rgba(0,0,0,.14);min-width:180px;
+  display:none}
+.tip.on{display:block}
+.tip .td{font-weight:650;margin-bottom:5px}
+.tip table{border-collapse:collapse;width:100%}
+.tip td{padding:1.5px 0;font-variant-numeric:tabular-nums}
+.tip td:last-child{text-align:right;font-weight:600;padding-left:14px}
+.tip .tt{display:inline-flex;align-items:center;gap:5px}
+
+/* ---------- tables ---------- */
+table.data{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+table.data th{text-align:right;font-weight:600;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--axis);white-space:nowrap}
+table.data th:first-child,table.data td:first-child{text-align:left}
+table.data td{padding:5px 8px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap}
+table.data tbody tr:hover{background:var(--plane)}
+.tag{display:inline-flex;align-items:center;gap:6px}
+.tag i{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+
+/* ---------- panels ---------- */
+details{border-top:1px solid var(--grid);padding-top:12px;margin-top:14px}
+.card > details:first-child,.card > details.hide + details{border-top:none;padding-top:0;margin-top:0}
+details summary{cursor:pointer;font-weight:620;font-size:13.5px;list-style:none;display:flex;align-items:center;gap:7px}
+details summary::-webkit-details-marker{display:none}
+details summary::before{content:"▸";color:var(--muted);transition:transform .15s;display:inline-block}
+details[open] summary::before{transform:rotate(90deg)}
+.panelbody{padding-top:12px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.field .rowin{display:flex;gap:6px;align-items:center}
+.field input[type=range]{width:100%}
+textarea{width:100%;min-height:110px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;
+  border:1px solid var(--border);border-radius:8px;padding:9px;background:var(--plane);color:var(--ink);resize:vertical}
+.log{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--ink2);white-space:pre-wrap;
+  background:var(--plane);border:1px solid var(--border);border-radius:8px;padding:9px;margin-top:10px;max-height:150px;overflow:auto}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;border:1px solid var(--border);color:var(--ink2)}
+.badge.live{border-color:var(--good);color:var(--good)}
+.empty{text-align:center;padding:38px 20px;color:var(--ink2)}
+.empty .big{font-size:16px;font-weight:600;color:var(--ink);margin-bottom:6px}
+.hide{display:none !important}
+footer{color:var(--muted);font-size:11.5px;margin-top:22px;line-height:1.7}
+.up{color:var(--good)} .dn{color:var(--bad)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="grow">
+    <h1>NVDA 价格情绪看板</h1>
+    <p class="sub">用 30/60/90 日涨跌幅 + 52 周回撤的历史分位,把 NVDA 的价格位置切成五档冷热。对 NVDA,这套默认分数更接近动量读法,不是简单的低买高卖</p>
+    <p class="sub" style="margin-top:6px"><span class="badge" id="freshness">载入中…</span> <span class="badge" id="cfgBadge"></span></p>
+  </div>
+  <div class="row" style="align-items:center;gap:8px">
+    <input type="text" id="tk" value="nvda.us" size="8" title="代码,如 nvda.us / aapl.us">
+    <button id="fetchBtn" class="primary">更新数据</button>
+    <button id="themeBtn" title="切换深浅色">◐</button>
+  </div>
+</header>
+
+<!-- ===== 空状态 ===== -->
+<section class="card" id="emptyCard">
+  <div class="empty">
+    <div class="big">正在载入数据…</div>
+    <div style="margin-top:8px">正常情况下这里一闪而过 —— 站点自带 15 年基线,同源直读。</div>
+    <div style="margin-top:14px;color:var(--muted)">如果一直停在这儿,说明 <code>data/nvda.json</code> 没随站点一起部署。
+      也可以先从 <a id="dlLink" href="https://stooq.com/q/d/l/?s=nvda.us&amp;i=d" target="_blank" rel="noopener">这里下载 CSV</a> 拖进本页面应急。</div>
+  </div>
+</section>
+
+<!-- ===== 主看板 ===== -->
+<div id="board" class="hide">
+
+  <section class="card">
+    <div class="hero">
+      <div>
+        <div id="badge" class="tierbadge"><i class="tierdot"></i><span>—</span></div>
+        <div class="heroNum" id="scoreNum">—<span> / 100</span></div>
+        <div class="sub">情绪热度分 · 0 = 极冷,100 = 极热</div>
+        <div class="heroMeta" id="heroMeta"></div>
+        <div class="hint" id="tierHint"></div>
+      </div>
+      <div class="chartbox"><svg id="gauge" viewBox="0 0 320 196" height="196" aria-label="情绪热度仪表"></svg></div>
+    </div>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div><h2>价格与情绪档位</h2><p class="sub">对数价格轴;背景色带 = 当日所处档位</p></div>
+      <div class="row" style="gap:6px" id="rangeBtns"></div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="chartbox"><svg id="price" height="330" aria-label="NVDA 价格与情绪档位"></svg><div class="tip" id="tip1"></div></div>
+    <div class="chartbox" style="margin-top:6px"><svg id="heat" height="190" aria-label="情绪热度分时间序列"></svg><div class="tip" id="tip2"></div></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div><h2>档位有效性回测</h2><p class="sub">历史上处于各档位时,未来 N 个自然日的收益分布。<b>关键看「超基准」列</b> —— 绝对胜率会被标的本身的长期涨势撑高。</p></div>
+      <select id="btSeg" title="把样本切成前后两段,看参数是否只在拟合期有效">
+        <option value="all">全样本</option>
+        <option value="in">样本内(前 55%)</option>
+        <option value="out">样本外(后 45%)</option>
+      </select>
+    </div>
+    <div style="overflow-x:auto;margin-top:12px"><table class="data" id="btTable"></table></div>
+    <p class="sub" id="btNote" style="margin-top:10px"></p>
+    <div class="row" style="justify-content:space-between;align-items:flex-start;margin-top:22px">
+      <div><h2>按"事件"计的成绩单</h2><p class="sub">每段独立行情只算一次。这是最诚实的计数方式。</p></div>
+      <select id="epiDays" title="前瞻期">
+        <option value="120">看之后 120 日</option>
+        <option value="250" selected>看之后 250 日</option>
+        <option value="500">看之后 500 日</option>
+      </select>
+    </div>
+    <div style="overflow-x:auto;margin-top:10px"><table class="data" id="epiTable"></table></div>
+    <p class="sub" id="epiNote" style="margin-top:10px;line-height:1.7"></p>
+    <p class="sub" id="volNote" style="margin-top:10px;padding:9px 12px;border-radius:8px;background:var(--plane);border:1px solid var(--border);line-height:1.65"></p>
+    <p class="sub" id="trendNote" style="margin-top:10px;padding:9px 12px;border-radius:8px;background:var(--plane);border:1px solid var(--border);line-height:1.65"></p>
+  </section>
+
+</div><!-- /#board -->
+
+  <section class="card">
+    <details id="paramPanel" class="hide">
+      <summary>参数</summary>
+      <div class="panelbody">
+        <div class="row" id="presetRow" style="gap:6px;align-items:center;margin-bottom:6px"></div>
+        <p class="sub" id="presetNote" style="margin-bottom:14px"></p>
+        <div class="fields" id="wFields"></div>
+        <p class="sub" style="margin-top:10px">默认已把 180/360 权重设为 0,并加入 52 周回撤。把回撤权拖到 0 就是纯价格方案。<b>改完权重,下面「按事件计的成绩单」里的「稳健性」列会立刻重算</b> —— 用它判断你的设置站不站得住,别只看分数好不好看。</p>
+        <div class="fields" style="margin-top:14px">
+          <div class="field"><label>分位回溯窗口</label>
+            <select id="win">
+              <option value="756">3 年(756 交易日)</option>
+              <option value="1260" selected>5 年(1260 交易日)</option>
+              <option value="2520">10 年(2520 交易日)</option>
+              <option value="0">全部历史(扩展窗口)</option>
+            </select></div>
+          <div class="field"><label>打分平滑(交易日)<b id="smtl">5</b></label><input type="range" id="smt" min="1" max="21" step="1" value="5"></div>
+          <div class="field"><label>档位阈值(过冷/冷 · 冷/中 · 中/热 · 热/过热)</label>
+            <div class="rowin">
+              <input type="number" id="c0" value="10" min="1" max="97" style="width:100%">
+              <input type="number" id="c1" value="30" min="2" max="98" style="width:100%">
+              <input type="number" id="c2" value="70" min="3" max="99" style="width:100%">
+              <input type="number" id="c3" value="90" min="4" max="99" style="width:100%">
+            </div></div>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button id="resetBtn">恢复默认</button>
+        </div>
+      </div>
+    </details>
+
+    <details id="dataPanel">
+      <summary>数据</summary>
+      <div class="panelbody">
+        <p class="sub" style="margin-bottom:10px">数据分三层:<b>站点基线</b>(随站点部署的 15 年历史,同源秒开)→ <b>本地缓存</b>(上次访问合并后的结果,存在你自己的浏览器里)→ <b>增量更新</b>(按缺多少天决定拉多长的窗口,只补差额)。任何一层失败都不影响其余层。</p>
+        <div class="row" style="align-items:center">
+          <button id="fetchBtn2">立即更新</button>
+          <button id="clearCacheBtn">清空本地缓存</button>
+          <label class="badge" style="cursor:pointer">选择 CSV 文件<input type="file" id="file" accept=".csv,.txt" class="hide"></label>
+          <a id="dlLink2" href="https://stooq.com/q/d/l/?s=nvda.us&amp;i=d" target="_blank" rel="noopener" class="badge">↓ Stooq 下载页</a>
+        </div>
+        <p class="sub" style="margin:12px 0 5px">或把内容粘贴到这里(支持 Stooq CSV / Yahoo CSV / Yahoo chart JSON / <code>日期,收盘价</code> 两列):</p>
+        <textarea id="paste" placeholder="Date,Open,High,Low,Close,Volume&#10;2015-01-02,14.86,14.88,14.22,14.62,71466000&#10;..."></textarea>
+        <div class="row" style="margin-top:9px"><button id="pasteBtn" class="primary">导入粘贴内容</button></div>
+        <div class="log" id="log">等待数据…</div>
+      </div>
+    </details>
+
+    <details id="tablePanel" class="hide">
+      <summary>数据表(最近 120 个交易日)</summary>
+      <div class="panelbody" style="overflow-x:auto"><table class="data" id="rawTable"></table></div>
+    </details>
+  </section>
+
+<footer>
+  数据源:Yahoo Finance(优先,用<b>复权收盘价</b>,已还原 NVDA 历次拆股)或 Stooq 日线 CSV。全部计算在你的浏览器本地完成,不上传任何内容。<br>
+  分位数只使用当日及之前的数据滚动计算,不含前视偏差;但历史分位不等于未来分布。<br>
+  历史数据缓存在你自己浏览器的 localStorage 里,不上传;清空缓存后会退回站点自带的基线。<br>
+  <b>本页仅为价格数据的统计描述,不构成投资建议。</b>
+</footer>
+
+</div>
+
+<script>
+// ==== CORE START ====
+// 纯计算层:无 DOM 依赖,可单独在 node 中测试
+'use strict';
+
+const DAY = 86400000;
+
+/**
+ * 解析日线 CSV。支持 Stooq / Yahoo / 通用 date,close 两列。
+ * min:最少行数。整段导入时要求 120 行以防误判;增量更新只回来几根,调用方传 1。
+ */
+function parseCSV(text, min) {
+  min = min === undefined ? 120 : min;
+  if (!text) throw new Error('空内容');
+  const lines = text.replace(/\r/g, '').split('\n').filter(l => l.trim().length);
+  if (lines.length < 2) throw new Error('内容太短,不像日线数据');
+  const delim = (lines[0].match(/;/g) || []).length > (lines[0].match(/,/g) || []).length ? ';' : ',';
+  const head = lines[0].split(delim).map(s => s.trim().toLowerCase().replace(/^"|"$/g, ''));
+
+  const hasHeader = head.some(h => /date|日期|时间|time/.test(h));
+  let di = 0, ci = -1;
+  if (hasHeader) {
+    di = head.findIndex(h => /date|日期|时间|time/.test(h));
+    ci = head.findIndex(h => /^(adj[ _]?close|close|收盘|收盘价)$/.test(h));
+    if (ci < 0) ci = head.findIndex(h => /close|收盘/.test(h));
+    if (ci < 0) ci = head.length >= 5 ? 4 : 1;
+  } else {
+    di = 0; ci = head.length >= 5 ? 4 : 1;
+  }
+
+  // 成交量列(可选)。存成交额 = 收盘 × 成交量,对拆股天然免疫 ——
+  // NVDA 有过多次拆股(近年包括 4:1 与 10:1),直接比较原始股数会让拆股前的量凭空缩小。
+  let vi = -1;
+  if (hasHeader) vi = head.findIndex(h => /^(volume|vol|成交量|成交额)$/.test(h));
+  if (vi < 0 && hasHeader) vi = head.findIndex(h => /volume|成交/.test(h));
+  if (vi < 0 && !hasHeader && head.length >= 6) vi = 5;
+
+  const out = [];
+  for (let k = hasHeader ? 1 : 0; k < lines.length; k++) {
+    const p = lines[k].split(delim);
+    if (p.length <= Math.max(di, ci)) continue;
+    const ds = p[di].trim().replace(/^"|"$/g, '');
+    const t = parseDate(ds);
+    const c = parseFloat(String(p[ci]).replace(/[",\s]/g, ''));
+    if (t === null || !isFinite(c) || c <= 0) continue;
+    const row = { t, c, ds: fmtDate(t) };
+    if (vi >= 0 && p.length > vi) {
+      const vol = parseFloat(String(p[vi]).replace(/[",\s]/g, ''));
+      if (isFinite(vol) && vol > 0) row.v = c * vol / 1e6;
+    }
+    out.push(row);
+  }
+  if (out.length < min) throw new Error('有效行只有 ' + out.length + ' 条,至少需要 ' + min + ' 条日线');
+  out.sort((a, b) => a.t - b.t);
+  // 去重(同一天保留最后一条)
+  const dedup = [];
+  for (const r of out) {
+    if (dedup.length && dedup[dedup.length - 1].t === r.t) dedup[dedup.length - 1] = r;
+    else dedup.push(r);
+  }
+  return dedup;
+}
+
+function parseDate(s) {
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(s);
+  if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(s);       // MM/DD/YYYY
+  if (m) return Date.UTC(+m[3], +m[1] - 1, +m[2]);
+  m = /^(\d{4})(\d{2})(\d{2})$/.exec(s);
+  if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  const t = Date.parse(s);
+  return isFinite(t) ? Math.floor(t / DAY) * DAY : null;
+}
+
+function fmtDate(t) {
+  const d = new Date(t);
+  const p = n => String(n).padStart(2, '0');
+  return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate());
+}
+
+/** 对每个 i,返回 <= t[i]-days 的最大下标(单调双指针);不足则 -1 */
+function backIndex(t, days) {
+  const n = t.length, out = new Int32Array(n).fill(-1);
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const cut = t[i] - days * DAY;
+    while (j + 1 < n && t[j + 1] <= cut) j++;
+    out[i] = (t[j] <= cut) ? j : -1;
+  }
+  return out;
+}
+
+/** 对每个 i,返回 >= t[i]+days 的最小下标;不足则 -1 */
+function fwdIndex(t, days) {
+  const n = t.length, out = new Int32Array(n).fill(-1);
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    if (j < i) j = i;
+    const tgt = t[i] + days * DAY;
+    while (j < n && t[j] < tgt) j++;
+    out[i] = j < n ? j : -1;
+  }
+  return out;
+}
+
+/**
+ * 滚动窗口分位(0..1)。只用 i 及之前的数据 → 无前视偏差。
+ * win = 窗口交易日数(0 表示扩展窗口/用全部历史), minObs = 最少样本
+ */
+function rollingPct(v, win, minObs) {
+  const n = v.length, out = new Float64Array(n).fill(NaN);
+  for (let i = 0; i < n; i++) {
+    const x = v[i];
+    if (!isFinite(x)) continue;
+    const s = win > 0 ? Math.max(0, i - win + 1) : 0;
+    let lt = 0, eq = 0, tot = 0;
+    for (let j = s; j <= i; j++) {
+      const y = v[j];
+      if (!isFinite(y)) continue;
+      tot++;
+      if (y < x) lt++; else if (y === x) eq++;
+    }
+    if (tot < minObs) continue;
+    out[i] = (lt + 0.5 * eq) / tot;
+  }
+  return out;
+}
+
+const TIERS = [
+  { key: 'deepcold', name: '过冷', zone: '买入区', act: 'buy',  hint: 'NVDA 上这一档未来 250 日胜率在两段样本里都明显低于基准。更像破位后的弱势延续,不是自动买入信号' },
+  { key: 'cold',     name: '冷',   zone: '吸纳区', act: 'buy',  hint: '略低于基准,但未过 5pp 稳健线,不宜单独作为依据' },
+  { key: 'neutral',  name: '中性', zone: '观望区', act: 'hold', hint: '与基准接近,观望即可' },
+  { key: 'hot',      name: '热',   zone: '减仓区', act: 'sell', hint: 'NVDA 上这一档未来 250 日胜率在两段样本里都高于基准。强势往往延续,不宜按「开始减持」来读' },
+  { key: 'deephot',  name: '过热', zone: '强减仓区', act: 'sell', hint: '样本内更热更高,但前后段会翻脸,不能当强减仓铁律' },
+];
+
+function tierOf(score, cuts) {
+  if (!isFinite(score)) return -1;
+  if (score < cuts[0]) return 0;
+  if (score < cuts[1]) return 1;
+  if (score < cuts[2]) return 2;
+  if (score < cuts[3]) return 3;
+  return 4;
+}
+
+const DEFAULT_CFG = {
+  // NVDA 默认:偏重 30 日、保留 60/90、加上 52 周回撤。切点仍是 10/30/70/90。
+  //
+  // 这不是从 TSLA 模板抄来的均值回归方案。用页面同一套 compute / robustness /
+  // episodeStats,在 2011-11-14 至 2026-11-11 的 Yahoo 复权收盘上网格搜索后:
+  //   · 没有任何一组合理参数能让「过冷稳健有利、热/过热稳健不利」在 250 日上成立。
+  //     唯一让过冷显示「稳健有利」的是纯 360 日权重,但独立过冷事件只有 2 次,
+  //     日计数与事件计数互相矛盾,按规则淘汰。
+  //   · NVDA 在 250 日上更偏动量:过冷两段样本都明显低于基准,热可以做到两段都高于基准。
+  //   · 加大 30 日权重、并加入 0.15 的 52 周回撤后,热档样本外超基准约 +7pp(不是贴着 5pp 线),
+  //     过冷仍稳健不利(约 -17 / -15pp)。冷档两段同号略弱(约 -4pp),未过 5pp 线,记为不稳。
+  //   · 过热前后段翻脸(+18 / -10pp),不能当「强减仓」用。
+  //   · 180/360 一旦加权,过冷容易在日计数上变好看、独立事件却极少,或让热档掉出稳健线。
+  //     仍留在 horizons 里、权重为 0,滑块可随时打开。
+  //
+  // 区名「买入区 / 减仓区」是看板原有标签,对 NVDA 不要按字面当作交易指令。
+  horizons: [30, 60, 90, 180, 360],
+  weights: [0.50, 0.30, 0.20, 0, 0],
+  ddWeight: 0.15,  // 52 周回撤进入默认分数,约占合成权重的 13%
+  cuts: [10, 30, 70, 90],
+  win: 1260,       // 滚动分位窗口(交易日);0 = 全历史扩展窗口
+  minObs: 500,     // 最少样本,否则该日不出分
+  smooth: 5,       // 打分平滑(交易日 SMA),抑制档位来回抖动;1 = 不平滑
+};
+
+function compute(rows, cfgIn) {
+  const cfg = Object.assign({}, DEFAULT_CFG, cfgIn || {});
+  const n = rows.length;
+  const t = new Float64Array(n), c = new Float64Array(n);
+  for (let i = 0; i < n; i++) { t[i] = rows[i].t; c[i] = rows[i].c; }
+
+  const rets = [], pcts = [];
+  for (const h of cfg.horizons) {
+    const bi = backIndex(t, h);
+    const r = new Float64Array(n).fill(NaN);
+    for (let i = 0; i < n; i++) if (bi[i] >= 0) r[i] = c[i] / c[bi[i]] - 1;
+    rets.push(r);
+    pcts.push(rollingPct(r, cfg.win, cfg.minObs));
+  }
+
+  // 距滚动 52 周高点的回撤(越深越冷)。先算出来,它既进打分也单独展示。
+  const dd = new Float64Array(n).fill(NaN);
+  for (let i = 0; i < n; i++) {
+    let hi = -Infinity;
+    for (let j = Math.max(0, i - 251); j <= i; j++) if (c[j] > hi) hi = c[j];
+    dd[i] = c[i] / hi - 1;
+  }
+  const ddPct = rollingPct(dd, cfg.win, cfg.minObs);
+
+  // 权重数组短于 horizons 时补 0,而不是让 undefined 把整条分数变成 NaN
+  const W = cfg.horizons.map((h, k) => {
+    const v = cfg.weights[k];
+    return isFinite(v) ? v : 0;
+  });
+  const dw = isFinite(cfg.ddWeight) ? cfg.ddWeight : 0;
+  const wsum = (W.reduce((a, b) => a + b, 0) + dw) || 1;
+  const raw = new Float64Array(n).fill(NaN);
+  for (let i = 0; i < n; i++) {
+    let s = 0, ok = true;
+    for (let k = 0; k < pcts.length; k++) {
+      if (W[k] === 0) continue;              // 权重为 0 的周期不该拖累可出分范围
+      if (!isFinite(pcts[k][i])) { ok = false; break; }
+      s += W[k] * pcts[k][i];
+    }
+    if (ok && dw) { if (isFinite(ddPct[i])) s += dw * ddPct[i]; else ok = false; }
+    if (ok) raw[i] = 100 * s / wsum;
+  }
+
+  // 平滑:对原始分做 k 日简单移动平均(只用过去数据),抑制档位抖动
+  const k = Math.max(1, Math.round(cfg.smooth));
+  const score = new Float64Array(n).fill(NaN);
+  for (let i = 0; i < n; i++) {
+    if (!isFinite(raw[i])) continue;
+    let sum = 0, cnt = 0;
+    for (let j = Math.max(0, i - k + 1); j <= i; j++) if (isFinite(raw[j])) { sum += raw[j]; cnt++; }
+    if (cnt) score[i] = sum / cnt;
+  }
+
+  const tier = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++) tier[i] = tierOf(score[i], cfg.cuts);
+
+  // 200 日均线偏离(辅助确认,不参与打分)
+  const ma200 = new Float64Array(n).fill(NaN);
+  let acc = 0;
+  for (let i = 0; i < n; i++) {
+    acc += c[i];
+    if (i >= 200) acc -= c[i - 200];
+    if (i >= 199) ma200[i] = acc / 200;
+  }
+  const devMA = new Float64Array(n).fill(NaN);
+  for (let i = 0; i < n; i++) if (isFinite(ma200[i])) devMA[i] = c[i] / ma200[i] - 1;
+
+  /* ---------- 成交量(可选) ----------
+   * NVDA 实测(对半切在 2020-02-12,前瞻 250 日):成交额分位、量价背离、背离分位的 IC
+   * 全部前后段反号,没有可以进打分的量能特征。TSLA 上唯一稳住的「90 日价格分位 − 成交额分位」
+   * 在 NVDA 上同样翻转,所以仍然只做限定词,不进分数;页面上的解释也按 NVDA 结果改写,不沿用 TSLA 结论。
+   */
+  let hasVolume = false, nv = 0;
+  const turnover = new Float64Array(n).fill(NaN);
+  for (let i = 0; i < n; i++) {
+    const v = rows[i].v;
+    if (isFinite(v) && v > 0) { turnover[i] = v; nv++; }
+  }
+  hasVolume = nv >= Math.max(500, n * 0.6);
+
+  let tvPct = null, divergence = null, dvPct = null;
+  if (hasVolume) {
+    tvPct = rollingPct(turnover, cfg.win, cfg.minObs);
+    // 背离要用固定的 90 日口径,不受 cfg.horizons 增删影响
+    const b90 = backIndex(t, 90);
+    const r90 = new Float64Array(n).fill(NaN);
+    for (let i = 0; i < n; i++) if (b90[i] >= 0) r90[i] = c[i] / c[b90[i]] - 1;
+    const p90 = rollingPct(r90, cfg.win, cfg.minObs);
+    divergence = new Float64Array(n).fill(NaN);
+    for (let i = 0; i < n; i++) if (isFinite(p90[i]) && isFinite(tvPct[i])) divergence[i] = p90[i] - tvPct[i];
+    dvPct = rollingPct(divergence, cfg.win, cfg.minObs);
+  }
+
+  // 趋势状态:1 = 站上 200 日线,0 = 跌破,-1 = 数据不足。
+  // 不进打分,只做限定词。NVDA 上冷区里「仍站上 200 日线」的一半,未来 250 日超基准更差;
+  // 「已跌破」的一半接近基准,并不是明确的买入信号。前后两段方向一致,但仍只作限定词。
+  const trend = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++) if (isFinite(ma200[i])) trend[i] = c[i] > ma200[i] ? 1 : 0;
+
+  return { rows, t, c, cfg, rets, pcts, raw, score, tier, ma200, devMA, dd, ddPct, trend,
+           hasVolume, turnover, tvPct, divergence, dvPct };
+}
+
+/**
+ * 前瞻收益回测。
+ * 关键:胜率必须和"无条件基准"比。该标的 15 年里随便挑一天,未来 250 日上涨的概率也可能不低,
+ * 所以 60% 的档位胜率其实是 -6pp,是负面信号。只报绝对胜率会严重误导。
+ * range = [lo, hi] 下标区间,用来切样本内/样本外。
+ */
+function backtest(m, fwdDays, range) {
+  const { t, c, tier } = m;
+  const n = t.length;
+  const lo = range ? Math.max(0, range[0]) : 0;
+  const hi = range ? Math.min(n - 1, range[1]) : n - 1;
+  return fwdDays.map(d => {
+    const fi = fwdIndex(t, d);
+    const buckets = [[], [], [], [], []];
+    const all = [];
+    for (let i = lo; i <= hi; i++) {
+      if (fi[i] < 0) continue;
+      const r = c[fi[i]] / c[i] - 1;
+      all.push(r);
+      if (tier[i] >= 0) buckets[tier[i]].push(r);
+    }
+    const baseWin = all.length ? all.filter(x => x > 0).length / all.length : NaN;
+    const baseMedian = median(all);
+    return {
+      days: d, baseWin, baseMedian, baseN: all.length,
+      stats: buckets.map(arr => {
+        const win = arr.length ? arr.filter(x => x > 0).length / arr.length : NaN;
+        const med = median(arr);
+        return {
+          n: arr.length, median: med, win,
+          mean: arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : NaN,
+          excess: win - baseWin,        // 超基准胜率(百分点)
+          edge: med - baseMedian,       // 超基准中位收益
+        };
+      }),
+    };
+  });
+}
+
+/**
+ * 稳健性检验:把样本切成前后两半,看同一个区间的结论会不会翻脸。
+ * 只有两段同号才值得信 —— 符号翻转的区间说明那是拟合出来的,不是规律。
+ */
+function robustness(m, days) {
+  const n = m.t.length, SP = Math.floor(n * 0.55);
+  const a = backtest(m, [days], [0, SP])[0];
+  const b = backtest(m, [days], [SP + 1, n - 1])[0];
+  const TH = 0.05;                                   // 5 个百分点以内算"约等于没有"
+  return {
+    splitDate: m.rows[SP].ds, days,
+    tiers: [0, 1, 2, 3, 4].map(k => {
+      const ie = a.stats[k].excess, oe = b.stats[k].excess;
+      const nIn = a.stats[k].n, nOut = b.stats[k].n;
+      let verdict;
+      if (nIn < 30 || nOut < 30) verdict = 'thin';         // 有一段几乎没样本
+      else if (ie > TH && oe > TH) verdict = 'good';        // 两段都明确有利
+      else if (ie < -TH && oe < -TH) verdict = 'bad';       // 两段都明确不利
+      else verdict = 'unstable';                           // 翻转或接近零
+      return { inExcess: ie, outExcess: oe, nIn, nOut, verdict };
+    }),
+  };
+}
+
+/**
+ * 权重预设。判定来自 NVDA 2011-11-14 至 2026-11-11、前瞻 250 日、对半切在 2020-02-12 的回测。
+ * 换窗口或换时间数字会变 —— 页面上的「稳健性」列会实时重算,以那个为准。
+ */
+const PRESETS = [
+  { name: '短中期偏动量(默认)', w: [0.50, 0.30, 0.20, 0, 0], dd: 0.15,
+    note: '偏重 30 日并加入 52 周回撤。250 日:过冷稳健不利(-17/-15pp),热稳健有利(+15/+7pp);冷同号略弱但未过 5pp 线;过热前后段翻脸。这是动量读法,不是低买高卖。' },
+  { name: '短中期纯价格', w: [0.50, 0.30, 0.20, 0, 0], dd: 0,
+    note: '同一套 30/60/90 权重,关掉回撤。过冷仍稳健不利,热仍过稳健线,但热档样本外超基准更贴 5pp(+5.3pp)。' },
+  { name: '短中期为主 + 少量长周期', w: [0.25, 0.30, 0.30, 0.05, 0.05], dd: 0.05,
+    note: '掺一点 180/360。过冷仍稳健不利,但热档样本外 +4.9pp,刚好掉出 5pp 稳健线,四个决策档只剩过冷可用。' },
+  { name: '全周期均衡', w: [0.10, 0.15, 0.20, 0.20, 0.20], dd: 0.15,
+    note: '长周期约占一半。过冷前后段翻脸(-17/+15pp),独立过冷事件只有 4 次;只有过热显示稳健有利。不适合当默认。' },
+];
+
+const VERDICT_TEXT = {
+  good:     { label: '稳健有利', desc: '前后两段样本都明确优于基准' },
+  bad:      { label: '稳健不利', desc: '前后两段样本都明确差于基准' },
+  unstable: { label: '不稳',     desc: '前后两段结论翻转或接近于零 —— 这一档不能当依据' },
+  thin:     { label: '样本不足', desc: '有一段样本太少,无法判断' },
+};
+
+/**
+ * 把"穿越阈值的次数"合并成"真正发生过几次事件"。
+ *
+ * 为什么需要:分数在阈值线附近抖一下再回来,tierRuns 就会切出两段。
+ * 例如某一标的「过热」可能切出 6 段,但其中几次间隔只有几天、期间分数从没跌出「热」区 ——
+ * 那明显是同一件事,不是三次独立信号。
+ *
+ * 规则:两段同档之间,如果分数**从未回到观望区(中性)**,就算同一次事件。
+ * 用现成的档位阈值判定,不引入新参数。
+ */
+function mergeEpisodes(m) {
+  const { tier, score, cfg } = m;
+  const runs = tierRuns(tier);
+  const lo = cfg.cuts[1], hi = cfg.cuts[2];        // 观望区边界
+  const wentNeutral = (a, b) => {                  // (a, b) 开区间内是否进过观望区
+    for (let i = a + 1; i < b; i++) if (isFinite(score[i]) && score[i] >= lo && score[i] < hi) return true;
+    return false;
+  };
+  const out = [];
+  const lastOf = new Map();                        // 每个档位上一段在 out 里的下标
+  for (const r of runs) {
+    if (r.k === 2) { out.push({ a: r.a, b: r.b, k: r.k, parts: 1 }); continue; }  // 观望区本身不合并
+    const li = lastOf.get(r.k);
+    if (li !== undefined && !wentNeutral(out[li].b, r.a)) {
+      out[li].b = r.b; out[li].parts++;            // 中间没歇过 → 并进上一次事件
+      continue;
+    }
+    out.push({ a: r.a, b: r.b, k: r.k, parts: 1 });
+    lastOf.set(r.k, out.length - 1);
+  }
+  return out;
+}
+
+/**
+ * 事件级统计 —— 这才是诚实的计数单位。
+ * 「天数」会把一段连续行情算成几百个样本;按"独立区间"计,每段行情只算一次。
+ * 用每段的首日作为信号日(信号刚出现时你才会行动)。
+ *
+ * 各档都用相对无条件基准的胜率来读。对 NVDA 这种更偏动量的标的,
+ * 过冷后续胜率偏低、热档后续胜率偏高,才是和标签方向一致的读法。
+ */
+function episodeStats(m, days) {
+  const { t, c, tier, rows } = m;
+  const n = t.length, fi = fwdIndex(t, days);
+  const all = [];
+  for (let i = 0; i < n; i++) if (fi[i] >= 0) all.push(c[fi[i]] / c[i] - 1);
+  const baseMedian = median(all);
+  const baseWin = all.length ? all.filter(x => x > 0).length / all.length : NaN;
+
+  const merged = mergeEpisodes(m);
+  const out = [0, 1, 2, 3, 4].map(() => []);
+  for (const r of merged) {
+    const i = r.a;
+    if (fi[i] < 0) continue;
+    out[r.k].push({ ds: rows[i].ds, len: r.b - r.a + 1, parts: r.parts, ret: c[fi[i]] / c[i] - 1 });
+  }
+  return {
+    days, baseMedian, baseWin,
+    tiers: out.map(eps => ({
+      n: eps.length,
+      up: eps.filter(e => e.ret > 0).length,
+      beat: eps.filter(e => e.ret > baseMedian).length,     // 跑赢基准的段数
+      lose: eps.filter(e => e.ret <= baseMedian).length,    // 跑输基准的段数
+      median: median(eps.map(e => e.ret)),
+      episodes: eps,
+    })),
+  };
+}
+
+/**
+ * 按量价背离把某个档位再拆两半。
+ * 背离分位 >= thr:缩量(价格位置相对成交额偏高)
+ * 背离分位 <  thr:放量
+ * 在 NVDA 上这一拆分前后段会翻号,只作对照,不当作稳定规则。
+ */
+function splitByVolume(m, tierKeys, days, thr) {
+  const { t, c, tier, dvPct } = m;
+  if (!m.hasVolume || !dvPct) return null;
+  const th = thr === undefined ? 0.5 : thr;
+  const n = t.length, fi = fwdIndex(t, days);
+  const quiet = [], loud = [], all = [];
+  for (let i = 0; i < n; i++) {
+    if (fi[i] < 0) continue;
+    const r = c[fi[i]] / c[i] - 1;
+    all.push(r);
+    if (tier[i] < 0 || !tierKeys.includes(tier[i]) || !isFinite(dvPct[i])) continue;
+    (dvPct[i] >= th ? quiet : loud).push(r);
+  }
+  const bw = all.length ? all.filter(x => x > 0).length / all.length : NaN;
+  const pack = a => ({ n: a.length, median: median(a), win: a.length ? a.filter(x => x > 0).length / a.length : NaN, excess: (a.length ? a.filter(x => x > 0).length / a.length : NaN) - bw });
+  return { baseWin: bw, quiet: pack(quiet), loud: pack(loud) };
+}
+
+/** 按趋势状态把某个档位再拆两半,看限定词有没有用 */
+function splitByTrend(m, tierKeys, days) {
+  const { t, c, tier, trend } = m;
+  const n = t.length, fi = fwdIndex(t, days);
+  const up = [], down = [], all = [];
+  for (let i = 0; i < n; i++) {
+    if (fi[i] < 0) continue;
+    const r = c[fi[i]] / c[i] - 1;
+    all.push(r);
+    if (tier[i] < 0 || !tierKeys.includes(tier[i]) || trend[i] < 0) continue;
+    (trend[i] === 1 ? up : down).push(r);
+  }
+  const bw = all.length ? all.filter(x => x > 0).length / all.length : NaN;
+  const pack = a => ({ n: a.length, median: median(a), win: a.length ? a.filter(x => x > 0).length / a.length : NaN, excess: (a.length ? a.filter(x => x > 0).length / a.length : NaN) - bw });
+  return { baseWin: bw, above: pack(up), below: pack(down) };
+}
+
+function median(a) {
+  if (!a.length) return NaN;
+  const s = Float64Array.from(a).sort();
+  const h = s.length >> 1;
+  return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2;
+}
+
+/** 当前档位已连续持续多少个交易日 */
+function tierRunLength(tier, i) {
+  if (tier[i] < 0) return 0;
+  let k = i;
+  while (k > 0 && tier[k - 1] === tier[i]) k--;
+  return i - k + 1;
+}
+
+/** 把 tier 序列压成连续区间,供画色带用 */
+function tierRuns(tier) {
+  const runs = [];
+  let s = -1;
+  for (let i = 0; i < tier.length; i++) {
+    if (tier[i] < 0) { if (s >= 0) { runs.push({ a: s, b: i - 1, k: tier[s] }); s = -1; } continue; }
+    if (s < 0) { s = i; continue; }
+    if (tier[i] !== tier[s]) { runs.push({ a: s, b: i - 1, k: tier[s] }); s = i; }
+  }
+  if (s >= 0) runs.push({ a: s, b: tier.length - 1, k: tier[s] });
+  return runs;
+}
+// ==== CORE END ====
+
+
+/* ================= 视图层 ================= */
+const $ = s => document.querySelector(s);
+const TC = ['--t0','--t1','--t2','--t3','--t4'];
+const TW = ['--t0w','--t1w','--t2w','--t3w','--t4w'];
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const pct1 = x => (isFinite(x) ? (x >= 0 ? '+' : '') + (100 * x).toFixed(1) + '%' : '—');
+const pctp = x => (isFinite(x) ? (100 * x).toFixed(0) : '—');
+const money = x => isFinite(x) ? x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
+
+let RAW = null, M = null, RANGE = 5, HOVER = -1, HOVERW = null;
+
+function log(s, kind) {
+  const el = $('#log');
+  const mark = kind === 'ok' ? '✓ ' : kind === 'err' ? '✗ ' : '· ';
+  const cur = el.dataset.init ? el.textContent : '';
+  el.dataset.init = '1';
+  el.textContent = cur + (cur ? '\n' : '') + mark + s;
+  el.scrollTop = el.scrollHeight;
+}
+
+function readCfg() {
+  const hs = DEFAULT_CFG.horizons;
+  const w = hs.map((h, i) => +($('#w' + i) ? $('#w' + i).value : DEFAULT_CFG.weights[i]));
+  const ddW = +($('#wdd') ? $('#wdd').value : DEFAULT_CFG.ddWeight);
+  if (w.reduce((a, b) => a + b, 0) + ddW === 0) w[w.length - 1] = 1;
+  let cuts = [+$('#c0').value, +$('#c1').value, +$('#c2').value, +$('#c3').value];
+  for (let i = 1; i < 4; i++) if (cuts[i] <= cuts[i - 1]) cuts[i] = cuts[i - 1] + 1;
+  cuts = cuts.map(v => Math.min(99, Math.max(1, v)));
+  ['#c0','#c1','#c2','#c3'].forEach((s, i) => $(s).value = cuts[i]);
+  hs.forEach((h, i) => { const el = $('#w' + i + 'l'); if (el) el.textContent = w[i].toFixed(2); });
+  if ($('#wddl')) $('#wddl').textContent = ddW.toFixed(2);
+  $('#smtl').textContent = $('#smt').value;
+  const win = +$('#win').value;
+  return { horizons: hs, weights: w, ddWeight: ddW, cuts, win,
+           minObs: win ? Math.min(500, Math.round(win * 0.6)) : 500, smooth: +$('#smt').value };
+}
+
+/** 权重滑块按 horizons 动态生成,加/减周期不用改 HTML */
+function buildWeightFields() {
+  const hs = DEFAULT_CFG.horizons;
+  let h = hs.map((d, i) =>
+    '<div class="field"><label>' + d + ' 日涨跌幅权重 <b id="w' + i + 'l">' + DEFAULT_CFG.weights[i].toFixed(2) +
+    '</b></label><input type="range" id="w' + i + '" min="0" max="1" step="0.05" value="' + DEFAULT_CFG.weights[i] + '"></div>').join('');
+  h += '<div class="field"><label>距 52 周高点回撤 权重 <b id="wddl">' + DEFAULT_CFG.ddWeight.toFixed(2) +
+    '</b></label><input type="range" id="wdd" min="0" max="1" step="0.05" value="' + DEFAULT_CFG.ddWeight + '"></div>';
+  $('#wFields').innerHTML = h;
+}
+
+function recompute() {
+  if (!RAW) return;
+  const cfg = readCfg();
+  M = compute(RAW, cfg);
+  const valid = [...M.score].filter(isFinite).length;
+  $('#cfgBadge').textContent = RAW.length + ' 个交易日 · ' + RAW[0].ds + ' → ' + RAW[RAW.length - 1].ds + ' · ' + valid + ' 日可出分';
+  $('#emptyCard').classList.add('hide');
+  $('#board').classList.remove('hide');
+  $('#paramPanel').classList.remove('hide');
+  $('#tablePanel').classList.remove('hide');
+  renderAll();
+}
+
+/* ---------- hero ---------- */
+function lastValid() { for (let i = M.tier.length - 1; i >= 0; i--) if (M.tier[i] >= 0) return i; return -1; }
+
+function renderHero() {
+  const i = lastValid();
+  if (i < 0) { $('#scoreNum').innerHTML = '—<span> / 100</span>'; $('#heroMeta').textContent = '历史长度不足以计算分位,请导入更长的日线数据。'; return; }
+  const k = M.tier[i], col = cssv(TC[k]);
+  $('#badge').querySelector('i').style.background = col;
+  $('#badge').querySelector('span').textContent = TIERS[k].name + ' · ' + TIERS[k].zone;
+  $('#scoreNum').innerHTML = M.score[i].toFixed(1) + '<span> / 100</span>';
+  const run = tierRunLength(M.tier, i);
+  const chg = i > 0 ? M.c[i] / M.c[i - 1] - 1 : NaN;
+    const tr = M.trend[i];
+  const trTxt = tr === 1 ? '站上 200 日线' : tr === 0 ? '已跌破 200 日线' : '数据不足';
+  $('#heroMeta').innerHTML =
+    '截至 <b>' + M.rows[i].ds + '</b> · 收盘 <b>' + money(M.c[i]) + '</b> ' +
+    '<span class="' + (chg >= 0 ? 'up' : 'dn') + '">' + pct1(chg) + '</span><br>' +
+    '已连续处于「' + TIERS[k].name + '」<b>' + run + '</b> 个交易日 · ' +
+    '距 52 周高点 <b>' + pct1(M.dd[i]) + '</b> · 200 日线偏离 <b>' + pct1(M.devMA[i]) + '</b> · 趋势 <b>' + trTxt + '</b>' +
+    (M.hasVolume && isFinite(M.dvPct[i]) ? ' · 量能 <b>' + (M.dvPct[i] >= 0.5 ? '缩量' : '放量') + '</b>' : '');
+  // 提示语里的证据是当场算的,参数一改数字就跟着变,不是写死的
+  const es250 = episodeStats(M, 250);
+  const et = es250.tiers[k];
+  let ev = '';
+  if (et && et.n > 0) {
+    const pctBase = (100 * es250.baseMedian).toFixed(1) + '%';
+    // NVDA 更偏动量,买卖区不要用两把相反的尺子。统一报告相对基准的段数,让稳健性列自己说话。
+    ev = '历史上这个区间出现过 <b>' + et.n + '</b> 段独立行情,其中 <b>' + et.up + '</b> 段之后 250 日上涨、<b>' + et.beat + '</b> 段跑赢基准、<b>' + et.lose + '</b> 段跑输基准(基准中位 ' + pctBase + ')。';
+    if (et.n < 8) ev += ' <b>样本只有 ' + et.n + ' 段,证据很薄,别当铁律。</b>';
+  // 稳健性:同一个区间在前后两段样本里结论一致吗?不一致就直说
+  const rb = robustness(M, 250);
+  const rv = rb.tiers[k];
+  if (rv) {
+    const vt = VERDICT_TEXT[rv.verdict];
+    const P = v => isFinite(v) ? (v >= 0 ? '+' : '') + Math.round(100 * v) + 'pp' : '—';
+    const cls = rv.verdict === 'good' ? 'up' : rv.verdict === 'bad' ? 'dn' : '';
+    ev += '<br><b class=\'' + cls + '\'>稳健性:' + vt.label + '</b> —— ' + vt.desc +
+          '(以 ' + rb.splitDate + ' 为界,样本内 ' + P(rv.inExcess) + ' / 样本外 ' + P(rv.outExcess) + ')。';
+  }
+  }
+  $('#tierHint').innerHTML = '<b>' + TIERS[k].zone + '</b> — ' + TIERS[k].hint + (ev ? '<br>' + ev : '');
+  renderGauge(M.score[i], k);
+}
+
+function arc(cx, cy, r, a0, a1) {
+  const p = a => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  const [x0, y0] = p(a0), [x1, y1] = p(a1);
+  return 'M' + x0.toFixed(2) + ' ' + y0.toFixed(2) + 'A' + r + ' ' + r + ' 0 ' + (a1 - a0 > Math.PI ? 1 : 0) + ' 1 ' + x1.toFixed(2) + ' ' + y1.toFixed(2);
+}
+
+function renderGauge(score, k) {
+  const cx = 160, cy = 150, r = 108, W = 20, PI = Math.PI;
+  const cuts = M.cfg.cuts, bounds = [0, cuts[0], cuts[1], cuts[2], cuts[3], 100];
+  const ang = v => PI + PI * (v / 100);
+  let s = '';
+  for (let j = 0; j < 5; j++) {
+    const a0 = ang(bounds[j]) + 0.012, a1 = ang(bounds[j + 1]) - 0.012;
+    s += '<path d="' + arc(cx, cy, r, a0, a1) + '" fill="none" stroke="' + cssv(TC[j]) + '" stroke-width="' + W + '" stroke-linecap="butt" opacity="' + (j === k ? 1 : .3) + '"/>';
+    const am = (ang(bounds[j]) + ang(bounds[j + 1])) / 2;
+    const lx = cx + (r + 20) * Math.cos(am), ly = cy + (r + 20) * Math.sin(am);
+    s += '<text x="' + lx.toFixed(1) + '" y="' + (ly + 4).toFixed(1) + '" text-anchor="middle" font-size="11.5" font-weight="' + (j === k ? 700 : 500) + '" fill="' + (j === k ? cssv('--ink') : cssv('--muted')) + '">' + TIERS[j].name + '</text>';
+  }
+  if (isFinite(score)) {
+    const a = ang(score);
+    const nx = cx + (r - W / 2 - 6) * Math.cos(a), ny = cy + (r - W / 2 - 6) * Math.sin(a);
+    const bx = cx + 9 * Math.cos(a + PI / 2), by = cy + 9 * Math.sin(a + PI / 2);
+    const bx2 = cx + 9 * Math.cos(a - PI / 2), by2 = cy + 9 * Math.sin(a - PI / 2);
+    s += '<path d="M' + bx.toFixed(1) + ' ' + by.toFixed(1) + 'L' + nx.toFixed(1) + ' ' + ny.toFixed(1) + 'L' + bx2.toFixed(1) + ' ' + by2.toFixed(1) + 'Z" fill="' + cssv('--ink') + '"/>';
+    s += '<circle cx="' + cx + '" cy="' + cy + '" r="7" fill="' + cssv('--ink') + '" stroke="' + cssv('--surface') + '" stroke-width="2"/>';
+  }
+  $('#gauge').innerHTML = s;
+}
+
+function renderTiles() {
+  const i = lastValid(); if (i < 0) return;
+  const hs = M.cfg.horizons;
+  let s = '';
+  for (let k = 0; k < hs.length; k++) {
+    const r = M.rets[k][i], p = M.pcts[k][i];
+    const tk = isFinite(p) ? tierOf(100 * p, M.cfg.cuts) : 2;
+    s += '<div class="tile"><div class="lab">' + hs[k] + ' 日累计涨跌幅</div>' +
+      '<div class="val ' + (r >= 0 ? 'up' : 'dn') + '">' + pct1(r) + '</div>' +
+      '<div class="pct">历史分位 <b>' + pctp(p) + '</b> / 100</div>' +
+      '<div class="meter"><i style="width:' + (isFinite(p) ? (100 * p).toFixed(1) : 0) + '%;background:' + cssv(TC[tk]) + '"></i>' +
+      M.cfg.cuts.map(c => '<u style="left:' + c + '%"></u>').join('') + '</div></div>';
+  }
+  const dp = M.ddPct[i], dtk = isFinite(dp) ? tierOf(100 * dp, M.cfg.cuts) : 2;
+  s += '<div class="tile"><div class="lab">距 52 周高点回撤</div>' +
+    '<div class="val ' + (M.dd[i] >= -1e-9 ? 'up' : 'dn') + '">' + pct1(M.dd[i]) + '</div>' +
+    '<div class="pct">历史分位 <b>' + pctp(dp) + '</b> / 100</div>' +
+    '<div class="meter"><i style="width:' + (isFinite(dp) ? (100 * dp).toFixed(1) : 0) + '%;background:' + cssv(TC[dtk]) + '"></i>' +
+    M.cfg.cuts.map(c => '<u style="left:' + c + '%"></u>').join('') + '</div></div>';
+  if (M.hasVolume) {
+    const tp = M.tvPct[i], dvp = M.dvPct ? M.dvPct[i] : NaN;
+    // 成交额本身没有方向含义,不上冷热色;用中性灰,避免和档位色混淆
+    s += '<div class="tile"><div class="lab">成交额(百万)</div>' +
+      '<div class="val">' + (isFinite(M.turnover[i]) ? Math.round(M.turnover[i]).toLocaleString('en-US') : '—') + '</div>' +
+      '<div class="pct">历史分位 <b>' + pctp(tp) + '</b> / 100 · 量价背离分位 <b>' + pctp(dvp) + '</b></div>' +
+      '<div class="meter"><i style="width:' + (isFinite(tp) ? (100 * tp).toFixed(1) : 0) + '%;background:' + cssv('--muted') + '"></i></div></div>';
+  }
+  s += '<div class="tile"><div class="lab">档位分布(可出分区间)</div><div class="pct" style="margin-top:6px">' + tierDist() + '</div>' +
+    '<div class="pct" style="margin-top:8px;color:var(--muted)">阈值 ' + M.cfg.cuts.join(' / ') + ',理论占比 ' +
+    M.cfg.cuts[0] + '/' + (M.cfg.cuts[1] - M.cfg.cuts[0]) + '/' + (M.cfg.cuts[2] - M.cfg.cuts[1]) + '/' +
+    (M.cfg.cuts[3] - M.cfg.cuts[2]) + '/' + (100 - M.cfg.cuts[3]) + '%</div></div>';
+  $('#tiles').innerHTML = s;
+}
+
+function tierDist() {
+  const cnt = [0, 0, 0, 0, 0]; let tot = 0;
+  for (let i = 0; i < M.tier.length; i++) if (M.tier[i] >= 0) { cnt[M.tier[i]]++; tot++; }
+  return TIERS.map((t, k) => '<span class="tag" style="margin-right:9px"><i style="background:' + cssv(TC[k]) + '"></i>' + (tot ? (100 * cnt[k] / tot).toFixed(0) : 0) + '%</span>').join('');
+}
+
+/* ---------- 图表 ---------- */
+function rangeStart() {
+  const n = M.t.length;
+  if (RANGE === 0) { for (let i = 0; i < n; i++) if (M.tier[i] >= 0) return i; return 0; }
+  const cut = M.t[n - 1] - RANGE * 365.25 * 86400000;
+  for (let i = 0; i < n; i++) if (M.t[i] >= cut) return Math.max(i, (() => { for (let j = 0; j < n; j++) if (M.tier[j] >= 0) return j; return 0; })());
+  return 0;
+}
+
+function niceTicks(lo, hi, want) {
+  const span = hi - lo; if (!(span > 0)) return [lo];
+  const raw = span / want, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(v => v >= raw) || 10 * mag;
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+
+function renderCharts() {
+  const a = rangeStart(), b = M.t.length - 1;
+  drawPrice(a, b); drawHeat(a, b);
+}
+
+function chartGeom(svg, h, padL, padB) {
+  const w = svg.parentElement.clientWidth || 900;
+  svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+  svg.setAttribute('width', w); svg.setAttribute('height', h);
+  return { w, h, L: padL, R: 12, T: 10, B: padB, pw: w - padL - 12, ph: h - 10 - padB };
+}
+
+function xAxisLabels(a, b, g, esc) {
+  // 每年首个交易日作为候选刻度;贪心保留间距 >= 52px 的,避免年份标签相撞
+  const cand = [];
+  for (let i = a; i <= b; i++) {
+    const y = new Date(M.t[i]).getUTCFullYear();
+    if (!cand.length || cand[cand.length - 1].y !== y) cand.push({ y, i });
+  }
+  const X = i => g.L + g.pw * (i - a) / Math.max(1, b - a);
+  const kept = [];
+  for (const o of cand) {
+    const x = X(o.i);
+    if (x > g.L + g.pw - 22) continue;                    // 太靠右,会被末值标签压住
+    if (kept.length && x - kept[kept.length - 1].x < 52) continue;
+    kept.push({ x, y: o.y });
+  }
+  return kept.map(o =>
+    '<line x1="' + o.x.toFixed(1) + '" y1="' + g.T + '" x2="' + o.x.toFixed(1) + '" y2="' + (g.T + g.ph) + '" stroke="' + esc.grid + '" stroke-width="1"/>' +
+    '<text x="' + o.x.toFixed(1) + '" y="' + (g.T + g.ph + 16) + '" text-anchor="middle" font-size="11" fill="' + esc.muted + '">' + o.y + '</text>'
+  ).join('');
+}
+
+function drawPrice(a, b) {
+  const svg = $('#price'), g = chartGeom(svg, 330, 52, 26);
+  const E = { grid: cssv('--grid'), muted: cssv('--muted'), axis: cssv('--axis'), ink: cssv('--ink'), surf: cssv('--surface') };
+  let lo = Infinity, hi = -Infinity;
+  for (let i = a; i <= b; i++) { if (M.c[i] < lo) lo = M.c[i]; if (M.c[i] > hi) hi = M.c[i]; }
+  const l0 = Math.log(lo * 0.94), l1 = Math.log(hi * 1.06);
+  const X = i => g.L + g.pw * (i - a) / Math.max(1, b - a);
+  const Y = v => g.T + g.ph * (1 - (Math.log(v) - l0) / (l1 - l0));
+
+  let s = '<rect x="' + g.L + '" y="' + g.T + '" width="' + g.pw + '" height="' + g.ph + '" fill="' + E.surf + '"/>';
+  // 档位背景带
+  for (const r of tierRuns(M.tier)) {
+    if (r.b < a || r.a > b) continue;
+    const x0 = X(Math.max(r.a, a)), x1 = X(Math.min(r.b, b) + (r.b < b ? 1 : 0));
+    s += '<rect x="' + x0.toFixed(1) + '" y="' + g.T + '" width="' + Math.max(0.6, x1 - x0).toFixed(1) + '" height="' + g.ph + '" fill="' + cssv(TW[r.k]) + '"/>';
+  }
+  // y 网格(对数刻度取 1/2/5 系列)
+  const decs = [];
+  const mults = [1, 1.5, 2, 3, 4, 5, 7];
+  for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
+    for (const m of mults) { const v = m * Math.pow(10, e); if (v >= lo * .92 && v <= hi * 1.08) decs.push(v); }
+  decs.sort((x, y) => x - y);
+  // 贪心保留纵向间距 >= 26px 的刻度,避免标签堆叠
+  const keep = []; let lastY = Infinity;
+  for (const v of decs) { const y = Y(v); if (lastY - y >= 26) { keep.push(v); lastY = y; } }
+  for (const v of keep) {
+    const y = Y(v);
+    s += '<line x1="' + g.L + '" y1="' + y.toFixed(1) + '" x2="' + (g.L + g.pw) + '" y2="' + y.toFixed(1) + '" stroke="' + E.grid + '" stroke-width="1"/>' +
+      '<text x="' + (g.L - 8) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end" font-size="11" fill="' + E.muted + '">' + (v >= 1 ? v : v.toFixed(2)) + '</text>';
+  }
+  s += xAxisLabels(a, b, g, E);
+  // 价格线
+  let d = '';
+  for (let i = a; i <= b; i++) d += (i === a ? 'M' : 'L') + X(i).toFixed(1) + ' ' + Y(M.c[i]).toFixed(1);
+  s += '<path d="' + d + '" fill="none" stroke="' + E.ink + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  // 末点
+  s += '<circle cx="' + X(b).toFixed(1) + '" cy="' + Y(M.c[b]).toFixed(1) + '" r="4.5" fill="' + cssv(TC[Math.max(0, M.tier[b])]) + '" stroke="' + E.surf + '" stroke-width="2"/>';
+  s += '<text x="' + (X(b) - 6).toFixed(1) + '" y="' + (Y(M.c[b]) - 11).toFixed(1) + '" text-anchor="end" font-size="12" font-weight="650" fill="' + E.ink + '">' + money(M.c[b]) + '</text>';
+  s += '<line x1="' + g.L + '" y1="' + (g.T + g.ph) + '" x2="' + (g.L + g.pw) + '" y2="' + (g.T + g.ph) + '" stroke="' + E.axis + '" stroke-width="1"/>';
+  s += '<g id="cx1"></g>';
+  s += '<rect x="' + g.L + '" y="' + g.T + '" width="' + g.pw + '" height="' + g.ph + '" fill="transparent" data-hit="1"/>';
+  svg.innerHTML = s;
+  svg._geo = { a, b, g, X, Y };
+}
+
+function drawHeat(a, b) {
+  const svg = $('#heat'), g = chartGeom(svg, 190, 52, 26);
+  const E = { grid: cssv('--grid'), muted: cssv('--muted'), axis: cssv('--axis'), ink: cssv('--ink'), surf: cssv('--surface') };
+  const X = i => g.L + g.pw * (i - a) / Math.max(1, b - a);
+  const Y = v => g.T + g.ph * (1 - v / 100);
+  const bounds = [0, ...M.cfg.cuts, 100];
+  let s = '<rect x="' + g.L + '" y="' + g.T + '" width="' + g.pw + '" height="' + g.ph + '" fill="' + E.surf + '"/>';
+  for (let j = 0; j < 5; j++) {
+    const y1 = Y(bounds[j + 1]), y0 = Y(bounds[j]);
+    s += '<rect x="' + g.L + '" y="' + y1.toFixed(1) + '" width="' + g.pw + '" height="' + (y0 - y1).toFixed(1) + '" fill="' + cssv(TW[j]) + '"/>';
+  }
+  for (const c of M.cfg.cuts) {
+    s += '<line x1="' + g.L + '" y1="' + Y(c).toFixed(1) + '" x2="' + (g.L + g.pw) + '" y2="' + Y(c).toFixed(1) + '" stroke="' + E.axis + '" stroke-width="1"/>' +
+      '<text x="' + (g.L - 8) + '" y="' + (Y(c) + 3.5).toFixed(1) + '" text-anchor="end" font-size="11" fill="' + E.muted + '">' + c + '</text>';
+  }
+  s += xAxisLabels(a, b, g, E);
+  let d = '', started = false;
+  for (let i = a; i <= b; i++) { if (!isFinite(M.score[i])) { started = false; continue; } d += (started ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(M.score[i]).toFixed(1); started = true; }
+  s += '<path d="' + d + '" fill="none" stroke="' + E.ink + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  if (isFinite(M.score[b])) s += '<circle cx="' + X(b).toFixed(1) + '" cy="' + Y(M.score[b]).toFixed(1) + '" r="4.5" fill="' + cssv(TC[M.tier[b]]) + '" stroke="' + E.surf + '" stroke-width="2"/>';
+  s += '<line x1="' + g.L + '" y1="' + (g.T + g.ph) + '" x2="' + (g.L + g.pw) + '" y2="' + (g.T + g.ph) + '" stroke="' + E.axis + '" stroke-width="1"/>';
+  s += '<g id="cx2"></g>';
+  s += '<rect x="' + g.L + '" y="' + g.T + '" width="' + g.pw + '" height="' + g.ph + '" fill="transparent" data-hit="1"/>';
+  svg.innerHTML = s;
+  svg._geo = { a, b, g, X, Y };
+}
+
+/* ---------- 交互:十字准星 + tooltip ---------- */
+function tipHTML(i) {
+  const k = M.tier[i];
+  let rows = '';
+  M.cfg.horizons.forEach((h, j) => {
+    rows += '<tr><td>' + h + ' 日涨跌 / 分位</td><td>' + pct1(M.rets[j][i]) + ' · ' + pctp(M.pcts[j][i]) + '</td></tr>';
+  });
+  return '<div class="td">' + M.rows[i].ds + '</div><table><tbody>' +
+    '<tr><td>收盘价</td><td>' + money(M.c[i]) + '</td></tr>' + rows +
+    (M.hasVolume && isFinite(M.turnover[i]) ? '<tr><td>成交额 / 分位</td><td>' + Math.round(M.turnover[i]).toLocaleString('en-US') + ' · ' + pctp(M.tvPct[i]) + '</td></tr>' : '') +
+    '<tr><td>热度分</td><td>' + (isFinite(M.score[i]) ? M.score[i].toFixed(1) : '—') + '</td></tr>' +
+    '<tr><td>档位</td><td><span class="tt"><i class="tierdot" style="width:9px;height:9px;background:' + (k >= 0 ? cssv(TC[k]) : cssv('--muted')) + '"></i>' + (k >= 0 ? TIERS[k].name : '数据不足') + '</span></td></tr>' +
+    '</tbody></table>';
+}
+
+function setHover(i, evt, which) {
+  HOVER = i; if (which) HOVERW = which;
+  for (const [svgId, gId, tipId] of [['#price', '#cx1', '#tip1'], ['#heat', '#cx2', '#tip2']]) {
+    const svg = $(svgId), geo = svg._geo, gg = svg.querySelector(gId), tip = $(tipId);
+    if (!geo || !gg) continue;
+    if (i < geo.a || i > geo.b || i < 0) { gg.innerHTML = ''; tip.classList.remove('on'); continue; }
+    const x = geo.X(i);
+    const yv = svgId === '#price' ? geo.Y(M.c[i]) : (isFinite(M.score[i]) ? geo.Y(M.score[i]) : null);
+    let s = '<line x1="' + x.toFixed(1) + '" y1="' + geo.g.T + '" x2="' + x.toFixed(1) + '" y2="' + (geo.g.T + geo.g.ph) + '" stroke="' + cssv('--ink') + '" stroke-width="1" opacity=".35"/>';
+    if (yv !== null) s += '<circle cx="' + x.toFixed(1) + '" cy="' + yv.toFixed(1) + '" r="4.5" fill="' + cssv(TC[Math.max(0, M.tier[i])]) + '" stroke="' + cssv('--surface') + '" stroke-width="2"/>';
+    gg.innerHTML = s;
+    if (svgId === which) {
+      tip.innerHTML = tipHTML(i); tip.classList.add('on');
+      const bw = tip.offsetWidth || 200, cw = svg.parentElement.clientWidth;
+      tip.style.left = Math.min(cw - bw - 4, Math.max(4, x + 16)) + 'px';
+      tip.style.top = Math.max(4, (yv !== null ? yv : geo.g.T + 40) - 20) + 'px';
+    } else tip.classList.remove('on');
+  }
+}
+function clearHover() {
+  HOVER = -1; HOVERW = null;
+  ['#cx1', '#cx2'].forEach(s => { const e = document.querySelector(s); if (e) e.innerHTML = ''; });
+  ['#tip1', '#tip2'].forEach(s => { const t = $(s); t.classList.remove('on'); t.style.left = ''; t.style.top = ''; });
+}
+
+function bindHover(svgId) {
+  const svg = $(svgId);
+  const move = e => {
+    const geo = svg._geo; if (!geo) return;
+    const r = svg.getBoundingClientRect();
+    const px = (e.touches ? e.touches[0].clientX : e.clientX) - r.left;
+    const f = (px - geo.g.L) / geo.g.pw;
+    const i = Math.round(geo.a + f * (geo.b - geo.a));
+    if (i < geo.a || i > geo.b) { clearHover(); return; }
+    setHover(i, e, svgId);
+  };
+  svg.addEventListener('mousemove', move);
+  svg.addEventListener('touchmove', e => { move(e); e.preventDefault(); }, { passive: false });
+  svg.addEventListener('mouseleave', clearHover);
+}
+
+/* ---------- 回测表 ---------- */
+function renderBacktest() {
+  const horizons = [60, 120, 250];
+  const n = M.t.length, SP = Math.floor(n * 0.55);
+  const seg = $('#btSeg') ? $('#btSeg').value : 'all';
+  const range = seg === 'in' ? [0, SP] : seg === 'out' ? [SP + 1, n - 1] : null;
+  const bt = backtest(M, horizons, range);
+  // 用合并后的事件数,而不是穿越阈值的次数 —— 分数在阈值线附近抖一下不算新事件
+  const epi = [0, 0, 0, 0, 0];
+  for (const r of mergeEpisodes(M)) {
+    if (range && (r.b < range[0] || r.a > range[1])) continue;
+    epi[r.k]++;
+  }
+  let h = '<thead><tr><th>档位</th><th>天数</th><th>独立事件</th>';
+  for (const d of horizons) h += '<th>未来' + d + '日 中位数</th><th>胜率</th><th>超基准</th>';
+  h += '</tr></thead><tbody>';
+  for (let k = 0; k < 5; k++) {
+    h += '<tr><td><span class="tag"><i style="background:' + cssv(TC[k]) + '"></i>' + TIERS[k].name + '</span></td>' +
+      '<td>' + bt[0].stats[k].n + '</td><td>' + epi[k] + '</td>';
+    for (let j = 0; j < horizons.length; j++) {
+      const st = bt[j].stats[k];
+      const ex = st.excess;
+      h += '<td class="' + (st.median >= 0 ? 'up' : 'dn') + '">' + (isFinite(st.median) ? pct1(st.median) : '—') + '</td>' +
+        '<td>' + (isFinite(st.win) ? (100 * st.win).toFixed(0) + '%' : '—') + '</td>' +
+        '<td class="' + (ex >= 0 ? 'up' : 'dn') + '"><b>' + (isFinite(ex) ? (ex >= 0 ? '+' : '') + (100 * ex).toFixed(0) + 'pp' : '—') + '</b></td>';
+    }
+    h += '</tr>';
+  }
+  // 基准行:同一段样本里随便挑一天的表现,所有"超基准"都是相对它算的
+  h += '<tr style="border-top:2px solid var(--axis)"><td colspan="3"><b>无条件基准</b>(任取一天)</td>';
+  for (let j = 0; j < horizons.length; j++)
+    h += '<td>' + pct1(bt[j].baseMedian) + '</td><td>' + (100 * bt[j].baseWin).toFixed(0) + '%</td><td>—</td>';
+  h += '</tr></tbody>';
+  $('#btTable').innerHTML = h;
+
+  const s250 = bt[2].stats;
+  let note = '「超基准」是这一档的胜率减去同期无条件基准胜率。若该标的长期偏强,未来 250 日随便哪天买都有 ' +
+    (100 * bt[2].baseWin).toFixed(0) + '% 概率是涨的 —— 所以只看绝对胜率会严重高估信号价值,' + (100 * bt[2].baseWin).toFixed(0) + '% 的档位其实等于零信息。';
+  if (isFinite(s250[0].excess) && isFinite(s250[4].excess) && s250[0].excess <= s250[4].excess)
+    note += ' 注意:「过冷」档并不优于「过热」档 —— 该标的在这段历史里更偏动量而非回归,照搬「冷买热卖」会失效。';
+  const worst = s250.map((x, k) => [k, x.excess]).filter(x => isFinite(x[1])).sort((a, b) => a[1] - b[1])[0];
+  if (worst) note += ' 这段样本里最差的是「' + TIERS[worst[0]].name + '」档(' + (100 * worst[1]).toFixed(0) + 'pp)。';
+  note += ' 另外:未来收益窗口彼此重叠,一段连续行情会被反复计入,所以「天数」严重高估了证据量 —— 看「独立事件」列。';
+  $('#btNote').textContent = note;
+
+  // 趋势限定词:同一个冷区,按是否已跌破 200 日线拆两半
+  const sp = splitByTrend(M, [0, 1], 250);
+  const f = x => isFinite(x) ? (x >= 0 ? '+' : '') + (100 * x).toFixed(0) + 'pp' : '—';
+  const g = x => isFinite(x) ? pct1(x) : '—';
+  $('#trendNote').innerHTML = sp.above.n + sp.below.n === 0 ? '' :
+    '<b>趋势限定词</b>:同样处在冷区(过冷+冷),' +
+    '<b>已跌破 200 日线</b> 的 ' + sp.below.n + ' 天,未来 250 日中位 ' + g(sp.below.median) + '、超基准 <b class="' + (sp.below.excess >= 0 ? 'up' : 'dn') + '">' + f(sp.below.excess) + '</b>;' +
+    '而 <b>仍站在 200 日线上</b> 的 ' + sp.above.n + ' 天,中位 ' + g(sp.above.median) + '、超基准 <b class="' + (sp.above.excess >= 0 ? 'up' : 'dn') + '">' + f(sp.above.excess) + '</b>。' +
+    '直白讲:在 NVDA 上,冷区里仍站在 200 日线上的一半,未来 250 日超基准更差;已跌破的一半更接近基准,并不是明确的买入信号。前后两段方向一致,只作限定词,不进分数。';
+
+  // 量能限定词:同一个冷区,按量价背离分位拆两半
+  const sv = splitByVolume(M, [0, 1], 250);
+  const el = $('#volNote');
+  if (!el) { /* no-op */ }
+  else if (!sv || (sv.quiet.n + sv.loud.n) === 0) {
+    el.innerHTML = M.hasVolume ? '' :
+      '<b>量能限定词</b>:当前数据里没有成交量,所以这一项不可用。导入带 Volume 列的 CSV(Stooq 下载的就带)或让页面重新抓一次 Yahoo 即可。';
+  } else {
+    el.innerHTML = '<b>量能限定词</b>:同样处在冷区,' +
+      '<b>量价背离分位 ≥50</b>(价格位置相对成交额偏高,即缩量)的 ' + sv.quiet.n + ' 天,未来 250 日中位 ' + g(sv.quiet.median) +
+      '、超基准 <b class="' + (sv.quiet.excess >= 0 ? 'up' : 'dn') + '">' + f(sv.quiet.excess) + '</b>;' +
+      '<b>&lt;50</b>(放量下跌)的 ' + sv.loud.n + ' 天,中位 ' + g(sv.loud.median) +
+      '、超基准 <b class="' + (sv.loud.excess >= 0 ? 'up' : 'dn') + '">' + f(sv.loud.excess) + '</b>。' +
+      '直白讲:量价背离在 NVDA 上前后两段样本会翻号,不能沿用「缩量才像跌透了」的结论,也不进打分。上面的拆分只是同一冷区里的对照,证据很薄,当作提醒即可。';
+  }
+}
+
+
+/* ---------- 事件级统计:每段独立行情只算一次 ---------- */
+function renderEpisodes() {
+  const days = $('#epiDays') ? +$('#epiDays').value : 250;
+  const es = episodeStats(M, days);
+  const rbAll = robustness(M, days);
+  let h = '<thead><tr><th>区间</th><th>档位</th><th>独立事件</th><th>之后' + days + '日中位</th>' +
+          '<th>上涨段</th><th>跑赢基准段</th><th>跑输基准段</th><th>稳健性</th></tr></thead><tbody>';
+  for (let k = 0; k < 5; k++) {
+    const x = es.tiers[k], T = TIERS[k];
+    const cls = T.act === 'buy' ? 'up' : T.act === 'sell' ? 'dn' : '';
+    h += '<tr><td><b class="' + cls + '">' + T.zone + '</b></td>' +
+      '<td><span class="tag"><i style="background:' + cssv(TC[k]) + '"></i>' + T.name + '</span></td>' +
+      '<td><b>' + x.n + '</b></td>' +
+      '<td class="' + (x.median >= 0 ? 'up' : 'dn') + '">' + (isFinite(x.median) ? pct1(x.median) : '—') + '</td>' +
+      '<td>' + (x.n ? x.up + ' / ' + x.n : '—') + '</td>' +
+      '<td>' + (x.n ? x.beat + ' / ' + x.n : '—') + '</td>' +
+      '<td>' + (x.n ? x.lose + ' / ' + x.n : '—') + '</td>' +
+      (() => { const v = rbAll.tiers[k]; const vt = VERDICT_TEXT[v.verdict];
+        const cl = v.verdict === 'good' ? 'up' : v.verdict === 'bad' ? 'dn' : '';
+        return '<td><b class=\'' + cl + '\'>' + vt.label + '</b></td>'; })() + '</tr>';
+  }
+  h += '<tr style="border-top:2px solid var(--axis)"><td colspan="3"><b>无条件基准</b>(任取一天)</td>' +
+       '<td>' + pct1(es.baseMedian) + '</td><td colspan="4">上涨概率 ' + (100 * es.baseWin).toFixed(0) + '%</td></tr></tbody>';
+  $('#epiTable').innerHTML = h;
+
+  const buy = es.tiers[0], sell = es.tiers[3];
+  $('#epiNote').innerHTML =
+    '<b>为什么要按"段"数而不是按"天"数?</b> 一段连续行情会被算成几百个"天",让证据看起来比实际厚得多。' +
+    '本表每段独立行情只算一次,用它首次出现那天作为信号日 —— 这才是你真正会行动的次数。<br>' +
+    '<b>相邻两段之间,如果分数从没回到观望区,会并成同一次事件</b> —— 分数在阈值线附近抖一下再回来,不该算成两次独立信号。<br>' +
+    '<b>对 NVDA,各档都用同一把尺子:相对无条件基准的胜率。</b> 过冷后续胜率低于基准,是「弱势延续」说对了;' +
+    '热档后续胜率高于基准,是「强势延续」说对了。不要再用「减仓之后走弱才算对」来读这一页。' +
+    (buy && sell && buy.n && sell.n ?
+      '<br>当前数据:过冷 ' + buy.n + ' 段里 ' + buy.up + ' 段上涨;热档 ' + sell.n + ' 段里 ' + sell.up + ' 段上涨、' + sell.beat + ' 段跑赢基准。' : '');
+}
+
+/* ---------- 数据表 ---------- */
+function renderTable() {
+  const n = M.t.length, a = Math.max(0, n - 120);
+  let h = '<thead><tr><th>日期</th><th>收盘</th>';
+  for (const d of M.cfg.horizons) h += '<th>' + d + '日</th><th>分位</th>';
+  h += '<th>热度分</th><th>档位</th></tr></thead><tbody>';
+  for (let i = n - 1; i >= a; i--) {
+    h += '<tr><td>' + M.rows[i].ds + '</td><td>' + money(M.c[i]) + '</td>';
+    for (let j = 0; j < M.cfg.horizons.length; j++)
+      h += '<td class="' + (M.rets[j][i] >= 0 ? 'up' : 'dn') + '">' + pct1(M.rets[j][i]) + '</td><td>' + pctp(M.pcts[j][i]) + '</td>';
+    const k = M.tier[i];
+    h += '<td>' + (isFinite(M.score[i]) ? M.score[i].toFixed(1) : '—') + '</td>' +
+      '<td><span class="tag"><i style="background:' + (k >= 0 ? cssv(TC[k]) : cssv('--muted')) + '"></i>' + (k >= 0 ? TIERS[k].name : '—') + '</span></td></tr>';
+  }
+  $('#rawTable').innerHTML = h + '</tbody>';
+}
+
+function renderLegend() {
+  $('#legend').innerHTML = TIERS.map((t, k) =>
+    '<span><i style="background:' + cssv(TC[k]) + '"></i>' + t.name + '</span>').join('') +
+    '<span style="margin-left:4px"><i style="background:' + cssv('--ink') + ';border-radius:1px;height:3px;width:14px"></i>价格 / 热度分</span>' +
+    '<span style="margin-left:10px;color:var(--muted)">蓝=买入区 · 灰=观望区 · 红=减仓区</span>';
+}
+
+function renderAll() { renderHero(); renderTiles(); renderLegend(); renderCharts(); renderBacktest(); renderEpisodes(); renderTable(); }
+
+/* ---------- 数据加载 ---------- */
+function stooqURL(tk) { return 'https://stooq.com/q/d/l/?s=' + encodeURIComponent(tk) + '&i=d'; }
+function yahooSym(tk) { return tk.replace(/\.us$/i, '').toUpperCase(); }
+function yahooURL(tk) {
+  return 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(yahooSym(tk)) +
+    '?range=15y&interval=1d&includeAdjustedClose=true';
+}
+
+/** Yahoo chart JSON → 与 parseCSV 相同的行结构。优先用复权价(NVDA 有过多次拆股) */
+function parseYahooJSON(txt, min) {
+  min = min === undefined ? 120 : min;
+  const j = JSON.parse(txt);
+  if (j.chart && j.chart.error) throw new Error('Yahoo:' + (j.chart.error.description || j.chart.error.code));
+  const r = j.chart && j.chart.result && j.chart.result[0];
+  if (!r || !r.timestamp) throw new Error('Yahoo 返回里没有时间序列');
+  const ts = r.timestamp;
+  const adj = r.indicators && r.indicators.adjclose && r.indicators.adjclose[0] && r.indicators.adjclose[0].adjclose;
+  const cls = r.indicators && r.indicators.quote && r.indicators.quote[0] && r.indicators.quote[0].close;
+  const src = (adj && adj.length === ts.length) ? adj : cls;
+  if (!src) throw new Error('Yahoo 返回里没有收盘价');
+  const vol = r.indicators && r.indicators.quote && r.indicators.quote[0] && r.indicators.quote[0].volume;
+  const out = [];
+  for (let i = 0; i < ts.length; i++) {
+    const c = src[i];
+    if (!isFinite(c) || c <= 0) continue;
+    const t = Math.floor(ts[i] * 1000 / 86400000) * 86400000;
+    const row = { t, c, ds: fmtDate(t) };
+    // 成交额 = 原始收盘 × 原始成交量(对拆股免疫);cls 是未复权价,正是要的
+    if (vol && isFinite(vol[i]) && vol[i] > 0 && cls && isFinite(cls[i])) row.v = cls[i] * vol[i] / 1e6;
+    out.push(row);
+  }
+  out.sort((a, b) => a.t - b.t);
+  const ded = [];
+  for (const x of out) { if (ded.length && ded[ded.length - 1].t === x.t) ded[ded.length - 1] = x; else ded.push(x); }
+  if (ded.length < min) throw new Error('Yahoo 只返回 ' + ded.length + ' 条,少于要求的 ' + min + ' 条');
+  return ded;
+}
+
+/**
+ * 自动识别 JSON / CSV,并能剥掉代理加的外壳。
+ * r.jina.ai 会在正文前加 "Title: / URL Source: / Markdown Content:" 几行,
+ * 所以不能只看开头,要把中间那段 JSON 抠出来。
+ */
+function parseAny(txt, min) {
+  const s = String(txt).trim();
+  if (s.startsWith('{')) return parseYahooJSON(s, min);
+  if (s.includes('"chart"') && s.includes('{')) {
+    const a = s.indexOf('{'), b = s.lastIndexOf('}');
+    if (a >= 0 && b > a) return parseYahooJSON(s.slice(a, b + 1), min);
+  }
+  if (/^\s*<(!doctype|html)/i.test(s)) throw new Error('拿到的是网页而不是数据(数据源多半拦了代理 IP)');
+  return parseCSV(s, min);
+}
+
+// 2026-11-21: 公共 CORS 代理已全部失效(Yahoo 直连 429/CORS, r.jina.ai 403,
+// allorigins/codetabs 超时, corsproxy.io 要 key, thingproxy TLS 失败)。
+// 同源 /api/yahoo 由 Vercel Function 服务端拉 Yahoo,排在最前。其余仅作备用。
+const PROXIES = [
+  { name: '同源', wrap: u => {
+    try {
+      const range = new URL(u).searchParams.get('range') || '1mo';
+      return '/api/yahoo?range=' + encodeURIComponent(range);
+    } catch (e) { return u; }
+  } },
+  { name: '直连', wrap: u => u },
+  { name: 'r.jina.ai', wrap: u => 'https://r.jina.ai/' + u },
+  { name: 'allorigins', wrap: u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u) },
+  { name: 'codetabs', wrap: u => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u) },
+  { name: 'corsproxy.io', wrap: u => 'https://corsproxy.io/?url=' + encodeURIComponent(u) },
+  { name: 'thingproxy', wrap: u => 'https://thingproxy.freeboard.io/fetch/' + u },
+];
+
+function applyData(txt, src) {
+  try {
+    const rows = parseAny(txt);
+    const merged = mergeRows(RAW, rows);
+    log('导入成功(' + src + '):' + rows.length + ' 个交易日,合并后 ' + merged.length + ' 根,至 ' + merged[merged.length - 1].ds, 'ok');
+    adopt(merged, '手动导入 ' + src, 'live');
+    writeCache(merged);
+    return true;
+  } catch (e) { log('解析失败:' + e.message, 'err'); return false; }
+}
+const applyCSV = applyData;
+
+
+/* ================= 站点版:基线 + 缓存 + 增量 =================
+ * 三层数据,后一层只在更好时才覆盖前一层:
+ *   1. data/nvda.json  —— 随站点一起部署的基线,同源,必然可用,秒开
+ *   2. localStorage    —— 上次访问合并后的结果,离线也能用
+ *   3. 增量抓取         —— 只按"缺多少天"拉对应长度的窗口,补到最新
+ * 任何一层挂掉都不影响其余层,页面永远有东西可看。
+ */
+const CACHE_KEY = 'nvda-sentiment-cache-v1';
+const DAYMS = 86400000;
+let SRC_LABEL = '';
+
+const b36 = (n, w) => { let s = Math.round(n).toString(36); while (s.length < w) s = '0' + s; return s; };
+
+function packRows(rows, tk) {
+  let maxG = 1, maxC = 0, minC = Infinity, maxV = 0, nv = 0;
+  for (let i = 0; i < rows.length; i++) {
+    if (i) maxG = Math.max(maxG, Math.round((rows[i].t - rows[i - 1].t) / DAYMS));
+    if (rows[i].c > maxC) maxC = rows[i].c;
+    if (rows[i].c < minC) minC = rows[i].c;
+    if (isFinite(rows[i].v) && rows[i].v > 0) { nv++; if (rows[i].v > maxV) maxV = rows[i].v; }
+  }
+  const s = (minC * 1000 < 10) ? 100000 : 1000;
+  const gw = maxG.toString(36).length, pw = Math.round(maxC * s).toString(36).length;
+  const withVol = nv >= rows.length * 0.6;               // 成交量可有可无
+  const vw = withVol ? Math.max(1, Math.round(maxV).toString(36).length) : 0;
+  let gaps = '', px = '', vol = '', lastV = 1;
+  for (let i = 0; i < rows.length; i++) {
+    if (i) gaps += b36(Math.round((rows[i].t - rows[i - 1].t) / DAYMS), gw);
+    px += b36(rows[i].c * s, pw);
+    if (withVol) {
+      const v = (isFinite(rows[i].v) && rows[i].v > 0) ? rows[i].v : lastV;   // 缺失沿用前值,保证定长
+      lastV = v;
+      vol += b36(v, vw);
+    }
+  }
+  const o = { v: 2, tk, d0: rows[0].ds, dN: rows[rows.length - 1].ds, n: rows.length, s, gw, pw, gaps, px };
+  if (withVol) { o.vw = vw; o.vol = vol; }
+  return o;
+}
+
+function unpackRows(o) {
+  if (!o || !(o.v === 1 || o.v === 2) || !o.px || !o.n) return null;   // v1 基线/缓存仍可读
+  let t = parseDate(o.d0);
+  if (t === null) return null;
+  const rows = [];
+  for (let i = 0; i < o.n; i++) {
+    if (i) {
+      const g = parseInt(o.gaps.substr((i - 1) * o.gw, o.gw), 36);
+      if (!isFinite(g) || g < 1) return null;
+      t += g * DAYMS;
+    }
+    const c = parseInt(o.px.substr(i * o.pw, o.pw), 36) / o.s;
+    if (!isFinite(c) || c <= 0) return null;
+    const row = { t, c, ds: fmtDate(t) };
+    if (o.vol && o.vw) {
+      const v = parseInt(o.vol.substr(i * o.vw, o.vw), 36);
+      if (isFinite(v) && v > 0) row.v = v;
+    }
+    rows.push(row);
+  }
+  return rows.length === o.n ? rows : null;
+}
+
+/** 数据里有没有成交量。基线是老格式时,靠这个触发一次性补拉。 */
+function volumeCoverage(rows) {
+  if (!rows || !rows.length) return 0;
+  let k = 0;
+  for (const r of rows) if (isFinite(r.v) && r.v > 0) k++;
+  return k / rows.length;
+}
+
+/** 并集合并,同一天以后来者为准(增量数据比基线新) */
+function mergeRows(a, b) {
+  if (!a || !a.length) return b || [];
+  if (!b || !b.length) return a;
+  const m = new Map();
+  for (const r of a) m.set(r.t, r);
+  for (const r of b) m.set(r.t, r);
+  return [...m.values()].sort((x, y) => x.t - y.t);
+}
+
+/** 序列中间有没有超过 10 天的空洞(增量窗口开小了会漏) */
+function hasHole(rows) {
+  for (let i = 1; i < rows.length; i++) if (rows[i].t - rows[i - 1].t > 10 * DAYMS) return true;
+  return false;
+}
+
+/** 缺多少天就拉多长的窗口,不要每次都拖 15 年 */
+function neededRange(lastT) {
+  const d = (Date.now() - lastT) / DAYMS;
+  if (d <= 5) return '5d';
+  if (d <= 25) return '1mo';
+  if (d <= 80) return '3mo';
+  if (d <= 170) return '6mo';
+  if (d <= 350) return '1y';
+  if (d <= 700) return '2y';
+  return '15y';
+}
+
+function readCache() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    return { rows: unpackRows(o), at: o.at };
+  } catch (e) { return null; }
+}
+function writeCache(rows) {
+  try {
+    const o = packRows(rows, ($('#tk').value || 'nvda.us').trim().toLowerCase());
+    o.at = new Date().toISOString();
+    localStorage.setItem(CACHE_KEY, JSON.stringify(o));
+    return true;
+  } catch (e) { return false; }   // 隐私模式 / 配额满 —— 不影响使用
+}
+
+/** note 是临时后缀(如"正在更新"),不进 SRC_LABEL,否则标签会一轮轮越叠越长 */
+function setStatus(label, tone, note) {
+  if (label !== null) SRC_LABEL = label;
+  const el = $('#freshness');
+  if (!el) return;
+  const last = RAW && RAW.length ? RAW[RAW.length - 1].ds : '—';
+  el.innerHTML = '数据截至 <b>' + last + '</b> · ' + SRC_LABEL + (note ? ' · ' + note : '');
+  el.className = 'badge' + (tone === 'live' ? ' live' : '');
+}
+
+function adopt(rows, label, tone) {
+  if (!rows || rows.length < 120) return false;
+  RAW = rows;
+  recompute();
+  setStatus(label, tone);
+  return true;
+}
+
+async function fetchRange(tk, range) {
+  const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' +
+    encodeURIComponent(yahooSym(tk)) + '?range=' + range + '&interval=1d&includeAdjustedClose=true';
+  for (const p of PROXIES) {
+    try {
+      const ctl = new AbortController();
+      const to = setTimeout(() => ctl.abort(), 12000);
+      const res = await fetch(p.wrap(url), { signal: ctl.signal, cache: 'no-store' });
+      clearTimeout(to);
+      if (!res.ok) { log('增量 ' + p.name + ' HTTP ' + res.status, 'err'); continue; }
+      const txt = await res.text();
+      if (txt.length < 300) { log('增量 ' + p.name + ' 内容过短', 'err'); continue; }
+      // 增量窗口本来就只有几根,不能套用整段导入的 120 行下限
+      const rows = parseAny(txt, 1);
+      log('增量成功(' + p.name + ' · ' + range + '):' + rows.length + ' 根,至 ' + rows[rows.length - 1].ds, 'ok');
+      return rows;
+    } catch (e) { log('增量 ' + p.name + ' 失败:' + String(e.message).slice(0, 50), 'err'); }
+  }
+  return null;
+}
+
+/** 后台增量:补到最新;发现空洞就退回整段重拉一次 */
+async function refresh(manual) {
+  const tk = ($('#tk').value || 'nvda.us').trim().toLowerCase();
+  const btn = $('#fetchBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '更新中…'; }
+  setStatus(null, '', '正在更新');
+  const lastT = RAW && RAW.length ? RAW[RAW.length - 1].t : 0;
+  // 老基线(v1)没有成交量。这时不走增量窗口,直接整段重拉一次把量补齐,之后就正常增量了。
+  const needVol = RAW && RAW.length > 0 && volumeCoverage(RAW) < 0.6;
+  if (needVol) log('当前数据缺成交量,本次改为整段重拉以补齐(只需一次)。');
+  let fresh = await fetchRange(tk, (!RAW || !RAW.length || needVol) ? '15y' : neededRange(lastT));
+  if (fresh) {
+    let merged = mergeRows(RAW, fresh);
+    if (hasHole(merged)) {
+      log('合并后存在空洞,改为整段重拉。');
+      const full = await fetchRange(tk, '15y');
+      if (full) merged = hasHole(mergeRows(RAW, full)) ? full : mergeRows(RAW, full);
+    }
+    const added = merged.length - (RAW ? RAW.length : 0);
+    adopt(merged, added > 0 ? '已更新,新增 ' + added + ' 个交易日' : '已是最新', 'live');
+    writeCache(merged);
+  } else {
+    setStatus(null, '', '更新失败,见「数据」面板');
+    if (manual) $('#dataPanel').open = true;
+  }
+  if (btn) { btn.disabled = false; btn.textContent = '更新数据'; }
+}
+
+async function boot() {
+  // 1) 同源基线 —— 秒开,永远可用
+  let base = null;
+  try {
+    const res = await fetch('./data/nvda.json', { cache: 'no-cache' });
+    if (res.ok) {
+      base = unpackRows(await res.json());
+      if (base) log('已载入站点基线:' + base.length + ' 根,' + base[0].ds + ' → ' + base[base.length - 1].ds, 'ok');
+    }
+  } catch (e) { log('基线读取失败:' + String(e.message).slice(0, 60), 'err'); }
+
+  // 2) 本地缓存 —— 上次访问的成果,可能比基线更新
+  const cached = readCache();
+  if (cached && cached.rows) log('已载入本地缓存:' + cached.rows.length + ' 根,至 ' + cached.rows[cached.rows.length - 1].ds, 'ok');
+
+  const start = mergeRows(base, cached && cached.rows);
+  if (start.length) {
+    const newerThanBase = base && cached && cached.rows &&
+      cached.rows[cached.rows.length - 1].t > base[base.length - 1].t;
+    adopt(start, newerThanBase ? '本地缓存' : '站点基线', '');
+  }
+
+  // 3) 后台补到最新
+  refresh(false);
+}
+
+
+/** 权重预设按钮:一键切换,「稳健性」列会立刻重算 */
+function buildPresets() {
+  const el = $('#presetRow');
+  if (!el) return;
+  el.innerHTML = '<span class="sub" style="margin-right:4px">预设:</span>' +
+    PRESETS.map((p, i) => '<button class="chip" data-preset="' + i + '" title="' + p.note.replace(/"/g, '') + '">' + p.name + '</button>').join('');
+  el.onclick = e => {
+    const b = e.target.closest('button[data-preset]');
+    if (!b) return;
+    const p = PRESETS[+b.dataset.preset];
+    DEFAULT_CFG.horizons.forEach((h, i) => { const s = $('#w' + i); if (s) s.value = p.w[i] || 0; });
+    if ($('#wdd')) $('#wdd').value = p.dd;
+    recompute();
+    $('#presetNote').textContent = p.name + ':' + p.note;
+  };
+}
+
+/* ---------- 事件绑定 ---------- */
+function bind() {
+  $('#fetchBtn').onclick = () => refresh(true);
+  $('#fetchBtn2').onclick = () => refresh(true);
+  $('#pasteBtn').onclick = () => applyCSV($('#paste').value, '粘贴');
+  $('#file').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => applyCSV(String(rd.result), f.name); rd.readAsText(f); };
+  $('#tk').onchange = () => { const tk = $('#tk').value.trim().toLowerCase(); $('#dlLink').href = $('#dlLink2').href = stooqURL(tk); };
+  $('#clearCacheBtn').onclick = () => {
+    try { localStorage.removeItem(CACHE_KEY); log('本地缓存已清空,刷新页面会退回站点基线。', 'ok'); }
+    catch (e) { log('清空失败:' + e.message, 'err'); }
+  };
+  $('#themeBtn').onclick = () => {
+    document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    if (M) renderAll();
+  };
+  buildWeightFields();
+  buildPresets();
+  const inputs = DEFAULT_CFG.horizons.map((h, i) => '#w' + i).concat(['#wdd', '#smt', '#win', '#c0', '#c1', '#c2', '#c3']);
+  inputs.forEach(s => { const el = $(s); if (el) { el.oninput = recompute; el.onchange = recompute; } });
+  if ($('#btSeg')) $('#btSeg').onchange = () => { if (M) renderBacktest(); };
+  if ($('#epiDays')) $('#epiDays').onchange = () => { if (M) renderEpisodes(); };
+  $('#resetBtn').onclick = () => {
+    DEFAULT_CFG.horizons.forEach((h, i) => { const el = $('#w' + i); if (el) el.value = DEFAULT_CFG.weights[i]; });
+    if ($('#wdd')) $('#wdd').value = DEFAULT_CFG.ddWeight;
+    $('#win').value = 1260; $('#smt').value = 5;
+    $('#c0').value = 10; $('#c1').value = 30; $('#c2').value = 70; $('#c3').value = 90;
+    recompute();
+  };
+  const RB = [[1, '1年'], [3, '3年'], [5, '5年'], [10, '10年'], [0, '全部']];
+  $('#rangeBtns').innerHTML = RB.map(([v, l]) => '<button class="chip" data-r="' + v + '" aria-pressed="' + (v === RANGE) + '">' + l + '</button>').join('');
+  $('#rangeBtns').onclick = e => {
+    const b = e.target.closest('button[data-r]'); if (!b) return;
+    RANGE = +b.dataset.r;
+    [...$('#rangeBtns').children].forEach(x => x.setAttribute('aria-pressed', +x.dataset.r === RANGE));
+    renderCharts(); clearHover();
+  };
+  bindHover('#price'); bindHover('#heat');
+  // 只在"宽度"变化时重绘。展开/收起面板只改高度,不该把用户正在看的准星擦掉。
+  let rt, lastW = document.body.clientWidth;
+  new ResizeObserver(() => {
+    const w = document.body.clientWidth;
+    if (w === lastW) return;
+    lastW = w;
+    clearTimeout(rt);
+    rt = setTimeout(() => {
+      if (!M) return;
+      renderCharts();
+      if (HOVER >= 0) setHover(HOVER, null, HOVERW); else clearHover();
+    }, 120);
+  }).observe(document.body);
+  // 拖放
+  document.addEventListener('dragover', e => e.preventDefault());
+  document.addEventListener('drop', e => {
+    e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f) return;
+    $('#dataPanel').open = true;
+    const rd = new FileReader(); rd.onload = () => applyCSV(String(rd.result), f.name); rd.readAsText(f);
+  });
+  if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark';
+}
+bind();
+boot();
+</script>
+</body>
+</html>
